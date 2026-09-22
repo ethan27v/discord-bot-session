@@ -1,0 +1,6 @@
+discord.py>=2.4,<3
+python-dotenv
+aiohttp
+Pillow>=10
+certifi
+tzdata; sys_platform == "win32"
