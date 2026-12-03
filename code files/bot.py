@@ -259,12 +259,7 @@ async def session(interaction, game: str, date: str, time: str) -> None:
     await interaction.response.defer()
     # Another /session may have run while we awaited defer(), so the cap is checked
     # again inside the insert itself (R4: the check and the insert are one statement).
-    session_id = table.add_session_if_room(
-        game, int(when.timestamp()), interaction.channel_id, interaction.user.id, MAX_SESSIONS
-    )
-    if session_id is None:
-        await interaction.followup.send(cap_message(table.upcoming()))
-        return
+    session_id = table.add_session(game, int(when.timestamp()), interaction.channel_id, interaction.user.id)
     table.attending(session_id, interaction.user.id)
 
     view, strip = await render_session(session_id, interaction.guild)
