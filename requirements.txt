@@ -1,4 +1,4 @@
-discord.py>=2.4,<3
+discord.py>=2.6,<3   # Components V2 (LayoutView, Container) need 2.6
 python-dotenv
 aiohttp
 Pillow>=10

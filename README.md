@@ -79,8 +79,9 @@ oEmbed endpoint, which returns the album image without needing an API key or an 
 Tracks that have no art still post, just without a thumbnail.
 
 The date of each post is written to the database as a primary key, so a second attempt on
-the same day is rejected by the insert itself. However often the bot restarts, one song
-goes out per day.
+the same day is rejected by the insert itself. However often the bot restarts, at most one
+song goes out per day. The day is claimed before the message is sent, so if that send fails
+(or the bot is offline at 9am) there is no song that day.
 
 ## How the code is arranged
 
@@ -116,6 +117,24 @@ parsing, with no Discord dependency.
   listing in the channel, and those older copies don't update when somebody joins — only
   the original announcement does.
 - **Reminders can be up to 30 seconds late**, which is how often the loop polls.
-- **Album art depends on Spotify being reachable** when the song is posted.
+- **A reminder or song whose send fails is not retried.** Both are marked as done before
+  sending, so a restart can never double-post; the failure is logged instead.
+- **Times you type are UK time** (GMT or BST), whatever zone the machine running the bot is in.
+  A time that doesn't exist because the clocks go forward is refused.
+- **Album art depends on Spotify being reachable** when the song is posted. The lookup gives up
+  after 5 seconds and the song posts without art.
 - **The song list is fixed.** It was generated from a CSV that isn't part of the repo, so
   rebuilding it would mean sourcing that dataset again.
+
+## Testing
+
+```
+pip install -r requirements-dev.txt
+pytest                                  # 12 test functions, 64 cases
+pytest --cov                            # branch coverage
+python tools/mutation.py                # mutation testing of the pure modules
+```
+
+No Discord token is needed: integration tests replace Discord with small fakes
+(`tests/integration/fakes.py`). CI runs on every push (`.github/workflows/ci.yml`) under both
+UTC and Europe/London. Requirements, test plan, results, evaluation and review are in `docs/`.

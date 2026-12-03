@@ -3,3 +3,9 @@
 __pycache__/
 *.pyc
 .venv/
+.hypothesis/
+.coverage
+htmlcov/
+mutants/
+.pytest_cache/
+.ruff_cache/

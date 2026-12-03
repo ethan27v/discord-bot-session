@@ -1,0 +1,4 @@
+code: before the R4 fix (docs/prefix/r4-before-fix.patch)
+trials 1000, cap exceeded in 112 (11.2%), 95% Wilson interval 9.4%-13.3%
+code: current
+trials 1000, cap exceeded in 0 (0.0%), 95% Wilson interval 0.0%-0.4%

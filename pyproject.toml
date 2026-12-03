@@ -1,0 +1,19 @@
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+
+[tool.coverage.run]
+branch = true
+source = ["code files"]
+
+[tool.coverage.report]
+show_missing = true
+exclude_also = ['if __name__ == .__main__.:']   # manual try-it blocks, not bot behaviour
+skip_empty = true
+
+[tool.ruff]
+line-length = 120
+extend-exclude = ["mutants"]
+
+[tool.ruff.lint]
+select = ["E9", "F"]   # syntax errors and pyflakes only; style is not gated

@@ -3,6 +3,8 @@ import discord
 import os
 import io
 import datetime as dt
+import logging
+import time
 import aiohttp
 from zoneinfo import ZoneInfo
 from discord import app_commands
@@ -14,6 +16,8 @@ import gamesearch
 import table
 import songsearch
 load_dotenv()
+
+log = logging.getLogger("sessionbot")
 
 ''' - - - - - - - - - Settings  - - - - - - - - -'''
 SERVER_ID = int(os.getenv("SERVER_ID", 0))   # your server's id, set in .env
@@ -27,9 +31,6 @@ AVATAR_GAP = 8
 MAX_AVATARS = 10
 AVATAR_CACHE = {}
 
-if not SERVER_ID:
-    raise SystemExit("Set SERVER_ID in your .env file (see .env.example)")
-
 ''' - - - - - - - - - Client and other setups  - - - - - - - - -'''
 intents = discord.Intents.default()
 intents.members = True
@@ -40,14 +41,14 @@ tree = app_commands.CommandTree(client)
 @client.event
 async def on_ready():
     for guild in client.guilds:
-        print(f'Connected to guild: {guild.name} (id: {guild.id})')
+        log.info("connected to guild %s (id %s)", guild.name, guild.id)
     tree.copy_global_to(guild=discord.Object(id=SERVER_ID))
     await tree.sync(guild=discord.Object(id=SERVER_ID))
     if not reminder_loop.is_running():
         reminder_loop.start()
     if not sotd_loop.is_running():
         sotd_loop.start()
-    print(f'Logged in as {client.user}')
+    log.info("logged in as %s", client.user)
 
 ''' - - - - - - - - - Welcomes new member  - - - - - - - - -'''
 @client.event
@@ -56,7 +57,7 @@ async def on_member_join(member):
     if channel:
         await channel.send(f"Welcome to the server, {member.mention}!")
     else:
-        print(f"Channel not found")
+        log.warning("welcome-and-rules channel not found in %s", member.guild.id)
 
 ''' - - - - - - - - - Testing interaction  - - - - - - - - -'''
 @tree.command(name="hello", description="Say hello to the bot")
@@ -74,7 +75,8 @@ async def resolve_user(user_id, guild=None):
         return user
     try:
         return await client.fetch_user(user_id)
-    except discord.HTTPException:
+    except discord.HTTPException as e:
+        log.info("user %s not found (%s); shown as a mention", user_id, e.status)
         return None
 
 ''' - - - - - - - - - Avatar strip for attendees  - - - - - - - - -'''
@@ -93,8 +95,8 @@ async def avatar_strip(users):
                     async with http.get(url) as resp:
                         if resp.status == 200:
                             AVATAR_CACHE[url] = await resp.read()
-                except aiohttp.ClientError:
-                    pass
+                except aiohttp.ClientError as e:
+                    log.warning("avatar download failed for %s: %r", url, e)
 
     pics = [AVATAR_CACHE[url] for url in urls if url in AVATAR_CACHE]
     if not pics:
@@ -225,10 +227,14 @@ async def sync_session_message(session_id, guild, already_edited=None):
         msg = await channel.fetch_message(message_id)
         view, strip = await render_session(session_id, guild)
         await msg.edit(view=view, attachments=[strip] if strip else [])
-    except discord.HTTPException:
-        pass
+    except discord.HTTPException as e:
+        log.warning("could not update session %s message %s: %r", session_id, message_id, e)
 
 ''' - - - - - - - - - Schedule gaming session  - - - - - - - - -'''
+def cap_message(scheduled):
+    return (f"There are already {MAX_SESSIONS} sessions scheduled. "
+            f"You can add another once the next one starts (<t:{scheduled[0][2]}:R>).")
+
 @tree.command(name="session", description="Schedule gaming session")
 @app_commands.describe(
     game="What game will you be playing?",
@@ -241,21 +247,24 @@ async def session(interaction, game: str, date: str, time: str) -> None:
     except ValueError as e:
         await interaction.response.send_message(str(e), ephemeral=True)
         return
-    if when < dt.datetime.now():
+    if when < dt.datetime.now(timeparse.LONDON):
         await interaction.response.send_message("That's in the past", ephemeral=True)
         return
 
     scheduled = table.upcoming()
-    if len(scheduled) >= MAX_SESSIONS:
-        await interaction.response.send_message(
-            f"There are already {MAX_SESSIONS} sessions scheduled. "
-            f"You can add another once the next one starts (<t:{scheduled[0][2]}:R>).",
-            ephemeral=True,
-        )
+    if len(scheduled) >= MAX_SESSIONS:   # quick, private refusal for the usual case
+        await interaction.response.send_message(cap_message(scheduled), ephemeral=True)
         return
 
     await interaction.response.defer()
-    session_id = table.add_session(game, int(when.timestamp()), interaction.channel_id, interaction.user.id)
+    # Another /session may have run while we awaited defer(), so the cap is checked
+    # again inside the insert itself (R4: the check and the insert are one statement).
+    session_id = table.add_session_if_room(
+        game, int(when.timestamp()), interaction.channel_id, interaction.user.id, MAX_SESSIONS
+    )
+    if session_id is None:
+        await interaction.followup.send(cap_message(table.upcoming()))
+        return
     table.attending(session_id, interaction.user.id)
 
     view, strip = await render_session(session_id, interaction.guild)
@@ -296,14 +305,20 @@ async def reminder_loop():
         if channel is None:
             try:
                 channel = await client.fetch_channel(channel_id)
-            except discord.HTTPException:
+            except discord.HTTPException as e:
+                log.warning("reminder for session %s skipped, channel %s unavailable: %r", session_id, channel_id, e)
                 continue
 
         mentions = " ".join(f"<@{u}>" for u in attendees)
         try:
             await channel.send(f"Session begins soon. Join the voice channel! {session_id}: {mentions}")
-        except discord.HTTPException:
-            pass
+        except discord.HTTPException as e:
+            log.warning("reminder for session %s not sent (not retried): %r", session_id, e)
+            continue
+        # R7 evidence: one line per reminder with how late it went out
+        due_at = row[2] - REMINDER_LEAD
+        sent_at = time.time()
+        log.info("reminder session=%s due_at=%d sent_at=%.1f late_s=%.1f", session_id, due_at, sent_at, sent_at - due_at)
 
 @reminder_loop.before_loop
 async def before_reminder_loop():
@@ -314,16 +329,16 @@ async def sotd_channel():
     """Find the song of the day channel, making it if the server hasn't got one."""
     guild = client.get_guild(SERVER_ID)
     if guild is None:
-        print("Server not found")
+        log.error("server %s not found; song of the day skipped", SERVER_ID)
         return None
 
     channel = discord.utils.get(guild.text_channels, name=SOTD_CHANNEL)
     if channel is None:
         try:
             channel = await guild.create_text_channel(SOTD_CHANNEL)
-            print(f"Created #{SOTD_CHANNEL}")
+            log.info("created #%s", SOTD_CHANNEL)
         except discord.Forbidden:
-            print(f"No permission to create #{SOTD_CHANNEL}")
+            log.error("no permission to create #%s", SOTD_CHANNEL)
             return None
     return channel
 
@@ -353,11 +368,21 @@ async def sotd_loop():
         return
 
     art_url = await songsearch.get_album_art(song["track_id"])
+    if art_url is None:
+        log.info("song of the day %s posted without album art", song["track_id"])
     await channel.send(embed=sotd_embed(song, art_url))
 
 @sotd_loop.before_loop
 async def before_sotd_loop():
     await client.wait_until_ready()
 
+def main():
+    if not SERVER_ID:
+        raise SystemExit("Set SERVER_ID in your .env file (see .env.example)")
+    table.connect()
+    # discord.py sets up logging to stderr (timestamp, level, logger name); our "sessionbot" lines use it too
+    client.run(os.getenv("DISCORD_BOT_TOKEN"), root_logger=True)
 
-client.run(os.getenv("DISCORD_BOT_TOKEN"))
+# Only start the bot when run directly, so tests can import this file.
+if __name__ == "__main__":
+    main()

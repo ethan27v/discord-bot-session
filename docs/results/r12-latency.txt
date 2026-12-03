@@ -1,0 +1,3 @@
+R12 gamesearch.search(): 930 calls (31 queries x 30) over 24387 games
+p50 6.8 ms, p95 13.6 ms, max 22.9 ms; target p95 < 100 ms (requirements doc)
+machine: CPython 3.13.18, x86_64 (cloud workspace, not the CI runner)

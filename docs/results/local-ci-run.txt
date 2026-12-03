@@ -1,0 +1,35 @@
+Local run, 2026-11-30T15:19Z, CPython 3.13.18 (cloud workspace; the GitHub Actions run replaces this once pushed)
+
+## TZ=UTC
+tzname ('UTC', 'UTC')
+01/07/2026 20:00 -> 1782932400
+code files/bot.py            292    121     78      9    53%   43-51, 56-60, 65, 69-80, 85-116, 139-140, 175, 187, 204, 219, 223-231, 276, 284-291, 296-321, 325, 330-343, 352, 364, 371->373, 377, 380-384
+code files/gamesearch.py      30      0     10      0   100%
+code files/songsearch.py      33      1      2      0    97%   24
+code files/table.py           69      5      8      3    90%   17, 36-37, 39-40
+code files/timeparse.py       19      0      4      0   100%
+TOTAL                        443    127    102     12    66%
+64 passed in 38.14s
+
+## TZ=Europe/London
+tzname ('GMT', 'BST')
+01/07/2026 20:00 -> 1782932400
+code files/bot.py            292    121     78      9    53%   43-51, 56-60, 65, 69-80, 85-116, 139-140, 175, 187, 204, 219, 223-231, 276, 284-291, 296-321, 325, 330-343, 352, 364, 371->373, 377, 380-384
+code files/gamesearch.py      30      0     10      0   100%
+code files/songsearch.py      33      1      2      0    97%   24
+code files/table.py           69      5      8      3    90%   17, 36-37, 39-40
+code files/timeparse.py       19      0      4      0   100%
+TOTAL                        443    127    102     12    66%
+64 passed in 37.55s
+
+Branch-only coverage (covered branches / all branches):
+  bot.py         25/78 = 32.1%  (statements 171/292 = 58.6%)
+  gamesearch.py  10/10 = 100.0%  (statements 30/30 = 100.0%)
+  songsearch.py  2/2 = 100.0%  (statements 32/33 = 97.0%)
+  table.py       5/8 = 62.5%  (statements 64/69 = 92.8%)
+  timeparse.py   4/4 = 100.0%  (statements 19/19 = 100.0%)
+  TOTAL          46/102 = 45.1%  (combined statement+branch 66.4%)
+
+## CI coverage gate (pure modules only), TZ=UTC
+TOTAL                        151      6     24      3    95%
+coverage report --fail-under=85 exit status: 0

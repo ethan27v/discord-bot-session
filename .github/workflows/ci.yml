@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * 1"        # weekly: mutation testing
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install ruff bandit
+      - name: ruff (syntax errors, undefined names, unused imports)
+        run: ruff check .
+      - name: bandit (medium and high severity fail the build; B608 would flag SQL built from strings)
+        run: bandit -r "code files" -ll
+
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13"]
+        tz: ["UTC", "Europe/London"]     # R3: results must not depend on the host's zone
+    env:
+      TZ: ${{ matrix.tz }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+      - run: pip install -r requirements-dev.txt
+      - name: Show the zone Python sees (expect 1782932400 on both legs)
+        run: |
+          python -c "import time; print('tzname', time.tzname)"
+          cd "code files" && python -c "import timeparse; print('01/07/2026 20:00 ->', int(timeparse.parse('01/07/2026','20:00').timestamp()))"
+      - name: Tests with branch coverage
+        run: >
+          pytest --junitxml=junit-${{ matrix.python }}-${{ matrix.tz == 'UTC' && 'utc' || 'london' }}.xml
+          --cov --cov-report=term --cov-report=xml
+      - name: Coverage gate on the pure modules (the code the tests target; bot.py is Discord glue)
+        run: >
+          coverage report --fail-under=85
+          --include="code files/timeparse.py,code files/table.py,code files/gamesearch.py,code files/songsearch.py"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: results-${{ matrix.python }}-${{ matrix.tz == 'UTC' && 'utc' || 'london' }}
+          path: |
+            junit-*.xml
+            coverage.xml
+
+  mutation:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements-dev.txt
+      - name: Mutation testing of the pure modules
+        run: python tools/mutation.py --suite all --out mutation-report.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mutation-report
+          path: mutation-report.txt

@@ -1,0 +1,64 @@
+--- a/code files/bot.py
++++ b/code files/bot.py
+@@ -231,10 +231,6 @@
+         log.warning("could not update session %s message %s: %r", session_id, message_id, e)
+ 
+ ''' - - - - - - - - - Schedule gaming session  - - - - - - - - -'''
+-def cap_message(scheduled):
+-    return (f"There are already {MAX_SESSIONS} sessions scheduled. "
+-            f"You can add another once the next one starts (<t:{scheduled[0][2]}:R>).")
+-
+ @tree.command(name="session", description="Schedule gaming session")
+ @app_commands.describe(
+     game="What game will you be playing?",
+@@ -252,19 +248,16 @@
+         return
+ 
+     scheduled = table.upcoming()
+-    if len(scheduled) >= MAX_SESSIONS:   # quick, private refusal for the usual case
+-        await interaction.response.send_message(cap_message(scheduled), ephemeral=True)
++    if len(scheduled) >= MAX_SESSIONS:
++        await interaction.response.send_message(
++            f"There are already {MAX_SESSIONS} sessions scheduled. "
++            f"You can add another once the next one starts (<t:{scheduled[0][2]}:R>).",
++            ephemeral=True,
++        )
+         return
+ 
+     await interaction.response.defer()
+-    # Another /session may have run while we awaited defer(), so the cap is checked
+-    # again inside the insert itself (R4: the check and the insert are one statement).
+-    session_id = table.add_session_if_room(
+-        game, int(when.timestamp()), interaction.channel_id, interaction.user.id, MAX_SESSIONS
+-    )
+-    if session_id is None:
+-        await interaction.followup.send(cap_message(table.upcoming()))
+-        return
++    session_id = table.add_session(game, int(when.timestamp()), interaction.channel_id, interaction.user.id)
+     table.attending(session_id, interaction.user.id)
+ 
+     view, strip = await render_session(session_id, interaction.guild)
+--- a/code files/table.py
++++ b/code files/table.py
+@@ -78,21 +78,6 @@
+     con.commit()
+     return session_id
+ 
+-def add_session_if_room(game, starts_at, channel_id, creator_id, limit, now=None):
+-    """Insert a session only if fewer than `limit` future sessions exist.
+-
+-    The count and the insert are one SQL statement, so nothing can run between
+-    them (R4). Returns the new id, or None if the cap was reached.
+-    """
+-    cur.execute(
+-        "INSERT INTO session (game, starts_at, channel_id, creator_id) "
+-        "SELECT ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM session WHERE starts_at > ?) < ?",
+-        (game, starts_at, channel_id, creator_id, _now(now), limit)
+-    )
+-    session_id = cur.lastrowid if cur.rowcount == 1 else None
+-    con.commit()
+-    return session_id
+-
+ def set_message_id(session_id, message_id):
+     cur.execute(
+         "UPDATE session SET message_id = ? WHERE id = ?",

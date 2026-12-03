@@ -1,0 +1,26 @@
+Red runs: each pre-fix patch in docs/prefix/ applied to a copy of this repo, then the matching test run.
+Command: git apply docs/prefix/<patch> && TZ=UTC pytest <test file>   (undo with git apply -R)
+ 
+## R3: docs/prefix/r3-before-fix.patch, then tests/test_parse.py (TZ=UTC)
+E               AssertionError: assert 1782936000 == 1782932400
+E               AssertionError: assert 1774861200 == 1774857600
+E               AssertionError: assert 1792891800 == 1792888200
+E               Failed: DID NOT RAISE ValueError
+E               Failed: DID NOT RAISE ValueError
+FAILED tests/test_parse.py::test_uk_time[01/07/2026-20:00-1782932400-UTC]
+FAILED tests/test_parse.py::test_uk_time[30/03/2026-9am-1774857600-UTC]
+FAILED tests/test_parse.py::test_uk_time[25/10/2026-01:30-1792888200-UTC]
+FAILED tests/test_parse.py::test_uk_time[29/03/2026-01:30-ValueError-UTC]
+FAILED tests/test_parse.py::test_uk_time[29/03/2026-01:30-ValueError-Europe/London]
+5 failed, 26 passed in 0.15s
+ 
+## R4: docs/prefix/r4-before-fix.patch, then tests/integration/test_race.py (TZ=UTC)
+E       AssertionError: assert 4 <= 3
+FAILED tests/integration/test_race.py::test_overlapping_commands_cannot_exceed_cap
+1 failed in 0.59s
+ 
+## R10: docs/prefix/r10-before-fix.patch, then tests/integration/test_spotify.py (TZ=UTC)
+E           Failed: still waiting on Spotify after 12 s
+FAILED tests/integration/test_spotify.py::test_album_art_or_none_within_bound[hang-None]
+1 failed, 4 passed in 15.29s
+ 
